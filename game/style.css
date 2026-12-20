@@ -1,0 +1,14 @@
+/* Emberline — full-window canvas, no page chrome. */
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: #10141c;
+  overflow: hidden;
+}
+#game {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  cursor: crosshair;
+}
