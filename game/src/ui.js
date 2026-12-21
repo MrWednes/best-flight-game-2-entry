@@ -102,6 +102,25 @@ EMB.UI = (function () {
       ctx.fillStyle = '#ffd23e';
       ctx.beginPath(); ctx.arc(mx(f.x), my(f.z), r * 0.45, 0, Math.PI * 2); ctx.fill();
     }
+    // Retardant strips and ground crews on the minimap.
+    ctx.strokeStyle = '#e8543a';
+    ctx.lineWidth = 3;
+    for (const seg of G.retardant || []) {
+      ctx.beginPath();
+      ctx.moveTo(mx(seg.x1), my(seg.z1));
+      ctx.lineTo(mx(seg.x2), my(seg.z2));
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#ff5a4a';
+    for (const tk of G.scenery.trucks || []) {
+      ctx.fillRect(mx(tk.x) - 2, my(tk.z) - 2, 4, 4);
+    }
+    // Wingman marker.
+    if (G.wingman) {
+      ctx.fillStyle = '#7dd8ff';
+      ctx.beginPath(); ctx.arc(mx(G.wingman.x), my(G.wingman.z), 4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.stroke();
+    }
     // Plane arrow.
     const px = mx(G.plane.x), py = my(G.plane.z);
     ctx.save();
@@ -150,7 +169,7 @@ EMB.UI = (function () {
     bar(ctx, tx + 16, ty + 36 * s, tw - 32, 20 * s, p.water / type.tank,
       G.scooping ? '#7dd8ff' : '#2e9be6');
     text(ctx, G.scooping ? 'SCOOPING… hold her low and steady'
-      : p.water > type.tank * 0.15 ? 'SPACE — drop on the fire line'
+      : p.water > type.tank * 0.15 ? 'SPACE drop water · X retardant line (30)'
       : 'Tank low — skim the lake to refill',
       tx + 16, ty + 68 * s, 13.5 * s, G.scooping ? '#aef' : '#cfe3f2');
 
@@ -184,6 +203,20 @@ EMB.UI = (function () {
     bar(ctx, 70 * s, H - 125 * s, 158 * s, 11 * s, p.hull / 100,
       p.hull < 35 ? '#e64a3a' : '#9fc6e8', 'rgba(10,16,26,0.55)');
 
+    // Combo + wingman status, under the instruments.
+    if (G.combo >= 2) {
+      panel(ctx, 16, 114 * s, 238 * s, 34 * s, 0.6);
+      text(ctx, '🔥 COMBO ×' + G.combo, 30, 131 * s, 17 * s, '#ffd23e');
+      text(ctx, '+' + G.combo * 25 + '/drop', 240 * s, 131 * s, 13 * s, '#ffe2b8', 'right');
+    }
+    if (G.wingman) {
+      const wy = (G.combo >= 2 ? 156 : 114) * s;
+      panel(ctx, 16, wy, 238 * s, 34 * s, 0.5);
+      text(ctx, '✈ JUNIPER', 30, wy + 17 * s, 12.5 * s, '#a8dcff');
+      text(ctx, G.wingman.state === 'toLake' ? 'refilling' : 'on the line',
+        240 * s, wy + 17 * s, 12.5 * s, '#ffffff', 'right');
+    }
+
     // Objective prompt pill, upper centre.
     if (G.prompt) {
       ctx.font = '700 ' + Math.round(19 * s) + 'px "Segoe UI", system-ui, sans-serif';
@@ -209,8 +242,8 @@ EMB.UI = (function () {
     const margin = Math.max(18, W * 0.03);
     const gridW = W - margin * 2;
     const cardW = (gridW - 4 * 12) / 5;
-    const cardH = Math.min(124, H * 0.175);
-    const top = H * 0.205;
+    const cardH = Math.min(116, H * 0.163);
+    const top = H * 0.228;
     const cards = EMB.MISSIONS.map((m, i) => ({
       x: margin + (i % 5) * (cardW + 12),
       y: top + Math.floor(i / 5) * (cardH + 12),
@@ -235,8 +268,18 @@ EMB.UI = (function () {
 
     text(ctx, 'EMBERLINE', W / 2, H * 0.062, 54 * s, '#ffffff', 'center', 900);
     text(ctx, 'AERIAL FIREFIGHTING', W / 2, H * 0.062 + 40 * s, 19 * s, '#ffb37a', 'center', 800);
-    text(ctx, 'Skim the lake to fill your tank · dive and drop on the fire line · keep the town alive',
+    text(ctx, 'Skim the lake · dive and drop · paint retardant lines · keep the town alive',
       W / 2, H * 0.062 + 68 * s, 16.5 * s, '#e6f0f8', 'center', 600);
+    // Feature badges: what this version adds, readable at a glance.
+    const badges = ['10 MISSIONS', '3 SCOOPERS', 'AI WINGMAN', 'RETARDANT LINES', 'GROUND CREWS', 'DAY → NIGHT'];
+    ctx.font = '800 ' + Math.round(12.5 * s) + 'px "Segoe UI", system-ui, sans-serif';
+    let bx = W / 2 - badges.reduce((a, b) => a + ctx.measureText(b).width + 30 * s, 0) / 2;
+    for (const b of badges) {
+      const bw = ctx.measureText(b).width + 22 * s;
+      panel(ctx, bx, H * 0.062 + 84 * s, bw, 24 * s, 0.55);
+      text(ctx, b, bx + bw / 2, H * 0.062 + 96 * s, 12.5 * s, '#ffd97a', 'center', 800);
+      bx += bw + 8 * s;
+    }
     const totalStars = progress.stars.reduce((a, b) => a + b, 0);
     text(ctx, '★ ' + totalStars + ' / 30', W - 26, 34 * s, 20 * s, '#ffc21f', 'right', 900);
 
@@ -334,7 +377,7 @@ EMB.UI = (function () {
 
   // ---- results / pause --------------------------------------------------------
   function resultsLayout(W, H) {
-    const w = Math.min(560, W * 0.8), h = Math.min(470, H * 0.82);
+    const w = Math.min(560, W * 0.8), h = Math.min(520, H * 0.86);
     const x = W / 2 - w / 2, y = H / 2 - h / 2;
     return {
       panel: { x, y, w, h },
@@ -361,12 +404,13 @@ EMB.UI = (function () {
     const rows = [
       ['Score', String(G.score)],
       ['Drops on target', G.hits + ' / ' + G.drops],
+      ['Wingman drops · retardant lines', (G.wingDrops || 0) + ' · ' + (G.retardantDrops || 0)],
       ['Town integrity', Math.round(G.townHp) + '%'],
       ['Hull remaining', Math.round(Math.max(0, G.plane.hull)) + '%'],
       ['Time', fmtTime(G.elapsed) + (r.won ? '  (' + fmtTime(G.timer) + ' to spare)' : '')],
     ];
     rows.forEach((row, i) => {
-      const y = b.y + (r.won ? 238 : 150) * s + i * 34 * s;
+      const y = b.y + (r.won ? 234 : 150) * s + i * 32 * s;
       text(ctx, row[0], b.x + 56, y, 17 * s, '#b9c9d8', 'left', 600);
       text(ctx, row[1], b.x + b.w - 56, y, 19 * s, '#ffffff', 'right');
     });
@@ -386,9 +430,11 @@ EMB.UI = (function () {
     text(ctx, 'PAUSED', W / 2, H * 0.36, 44 * s, '#ffffff', 'center', 900);
     const lines = [
       'W / S or ↑ / ↓ — climb and dive      A / D or ← / → — bank and turn',
-      'SPACE / F — drop water      Shift — boost      Hold mouse — steer',
+      'SPACE / F — drop water      X — retardant firebreak (30 tank)',
+      'Shift — boost      Hold mouse — steer      Juniper flies wingman',
       'Skim the lake low and slow to refill the tank.',
       'Drop when the ground reticle turns green over the flames.',
+      'Retardant coats clusters and blocks spot fires across the line.',
       'P / Esc resume · R restart · M mute · Q quit to map',
     ];
     lines.forEach((line, i) => {

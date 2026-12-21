@@ -126,7 +126,24 @@ EMB.World = (function () {
         r: 24, h: 20,
       });
     }
-    return { trees, houses, tanks };
+    // Ground crews: fire trucks holding the highway south of town.
+    const trucks = [];
+    for (let i = 0; i < 5; i++) {
+      const x = 60 + (i % 2 === 0 ? -16 : 16);
+      const z = 430 + i * 34;
+      trucks.push({ x, z, y: terrainHeight(x, z, seed), phase: i * 1.37 });
+    }
+    // Rock outcrops on the slopes.
+    const rocks = [];
+    for (let i = 0; i < 90; i++) {
+      const x = (hash2(i, 101, seed) * 2 - 1) * 1250;
+      const z = (hash2(i, 103, seed) * 2 - 1) * 1150 + 120;
+      if (inLake(x, z) || Math.hypot(x - L.town.x, z - L.town.z) < L.town.r) continue;
+      const y = terrainHeight(x, z, seed);
+      if (y < 42) continue;
+      rocks.push({ x, z, y, s: 7 + hash2(i, 107, seed) * 15, tint: hash2(i, 109, seed) });
+    }
+    return { trees, houses, tanks, trucks, rocks };
   }
 
   // Starting fire clusters strung along the band, two fronts if asked.

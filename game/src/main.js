@@ -48,6 +48,7 @@ window.EMB = window.EMB || {};
     townHp: 100, fireTotal: 1, fireLeft: 1,
     prompt: '', flash: '', flashT: 0, flashColour: '#ffd23e', warning: '',
     objective: null, reticle: null,
+    wingman: null, retardant: [], wingDrops: 0, retardantDrops: 0,
     scooping: false, boosting: false, dropStream: 0, turbulence: 0,
     result: null, shotMode: 0,
   };
@@ -74,6 +75,12 @@ window.EMB = window.EMB || {};
       water: G.planeType.tank * 0.65, hull: 100,
     };
     G.particles = []; G.falling = [];
+    G.retardant = []; G.wingDrops = 0; G.retardantDrops = 0;
+    // Wingman "Juniper" flies her own scoop-drop circuit on the fire line.
+    G.wingman = {
+      x: L.lake.x + 120, y: 74, z: L.lake.z - 190, heading: 0.9, bank: 0,
+      speed: 82, state: 'toFire', dropT: 7, dropStream: 0,
+    };
     G.timer = G.mission.time; G.elapsed = 0; G.score = 0;
     G.drops = 0; G.hits = 0; G.combo = 0; G.townHp = 100;
     G.flash = ''; G.flashT = 0; G.warning = '';
@@ -115,6 +122,7 @@ window.EMB = window.EMB || {};
       if (e.code === 'KeyR') startMission();
       if (e.code === 'KeyQ') { G.screen = 'menu'; setupWorld(G.missionIdx); }
       if ((e.code === 'Space' || e.code === 'KeyF') && !G.paused) dropWater();
+      if (e.code === 'KeyX' && !G.paused) dropRetardant();
     } else if (G.screen === 'done') {
       if (e.code === 'KeyR') startMission();
       if (e.code === 'Enter') nextAfterResult();
@@ -197,6 +205,39 @@ window.EMB = window.EMB || {};
     EMB.Audio.drop();
   }
 
+  // Retardant: spend 30 tank units to paint a red firebreak strip. Fires it
+  // coats regrow at half rate, and spot fires cannot ignite across the line.
+  function dropRetardant() {
+    const p = G.plane;
+    if (p.water < 30) {
+      flash('RETARDANT NEEDS 30 IN THE TANK', '#ffb37a');
+      return;
+    }
+    p.water -= 30;
+    G.retardantDrops += 1;
+    G.dropStream = 0.8;
+    G.falling.push({
+      kind: 'retardant',
+      x: p.x, y: p.y - 4, z: p.z,
+      vx: Math.sin(p.heading) * p.speed * 0.92,
+      vy: p.vy - 6,
+      vz: Math.cos(p.heading) * p.speed * 0.92,
+      amount: 30, heading: p.heading,
+    });
+    EMB.Audio.drop();
+    flash('RETARDANT AWAY — LINE GOING DOWN', '#ff9a70');
+  }
+
+  function nearRetardant(x, z, dist) {
+    for (const s of G.retardant) {
+      const dx = s.x2 - s.x1, dz = s.z2 - s.z1;
+      const t = Math.max(0, Math.min(1,
+        ((x - s.x1) * dx + (z - s.z1) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(x - (s.x1 + dx * t), z - (s.z1 + dz * t)) < dist) return true;
+    }
+    return false;
+  }
+
   // Where a drop released right now would land (same physics as the sheet).
   function predictLanding() {
     const p = G.plane;
@@ -220,6 +261,28 @@ window.EMB = window.EMB || {};
   function landSheet(s) {
     const gy = EMB.World.inLake(s.x, s.z) ? L.lake.level
       : EMB.World.terrainHeight(s.x, s.z, G.mission.seed);
+    if (s.kind === 'retardant') {
+      const hx = Math.sin(s.heading || 0), hz = Math.cos(s.heading || 0);
+      G.retardant.push({
+        x1: s.x - hx * 95, z1: s.z - hz * 95,
+        x2: s.x + hx * 95, z2: s.z + hz * 95,
+      });
+      let coated = 0;
+      for (const f of G.fires) {
+        if (f.hp > 0 && nearRetardant(f.x, f.z, 85)) {
+          f.coated = 26;
+          f.hp = Math.max(0, f.hp - 9);
+          coated += 1;
+        }
+      }
+      G.score += 120 + coated * 60;
+      spawnParticles('spray', s.x, gy + 8, s.z, 30, 60, 26);
+      flash(coated ? 'FIREBREAK SET — ' + coated + ' CLUSTER' + (coated > 1 ? 'S' : '') + ' COATED'
+        : 'FIREBREAK SET', '#ff9a70');
+      EMB.Audio.splash(true);
+      updateFireTotals();
+      return;
+    }
     spawnParticles('water', s.x, gy + 6, s.z, 42, 46, 30);
     spawnParticles('spray', s.x, gy + 10, s.z, 26, 34, 42);
     let totalDamage = 0, bestDist = 1e9;
@@ -228,7 +291,7 @@ window.EMB = window.EMB || {};
       const d = Math.hypot(f.x - s.x, f.z - s.z);
       bestDist = Math.min(bestDist, d);
       if (d < 150) {
-        const dmg = G.planeType.power * (s.amount / G.planeType.tank)
+        const dmg = (s.power || G.planeType.power) * (s.amount / (s.tank || G.planeType.tank))
           * Math.max(0, 1 - d / 150);
         f.hp -= dmg;
         totalDamage += dmg;
@@ -242,8 +305,7 @@ window.EMB = window.EMB || {};
       }
     }
     if (totalDamage > 7) {
-      G.hits += 1;
-      G.combo += 1;
+      if (!s.wingman) { G.hits += 1; G.combo += 1; }
       const pts = Math.round(totalDamage * 4) + G.combo * 25;
       G.score += pts;
       EMB.Audio.splash(totalDamage > 30);
@@ -252,7 +314,7 @@ window.EMB = window.EMB || {};
       else if (G.flashT <= 0) flash('ON TARGET +' + pts, '#ffd23e');
       EMB.Audio.chime(Math.min(7, G.combo));
     } else {
-      G.combo = 0;
+      if (!s.wingman) G.combo = 0;
       EMB.Audio.splash(false);
       if (G.flashT <= 0) flash('MISSED THE FIRE LINE', '#ffb37a');
     }
@@ -445,12 +507,56 @@ window.EMB = window.EMB || {};
     }
     G.falling = G.falling.filter((s) => !s.landed);
 
+    // --- wingman circuit: lake -> fire line -> drop -> lake.
+    const wm = G.wingman;
+    if (wm) {
+      if (wm.dropStream > 0) wm.dropStream -= dt;
+      const live = G.fires.filter((f) => f.hp > 0);
+      let tx, tz, ty;
+      if (wm.state === 'toLake' || !live.length) {
+        tx = L.lake.x + 60; tz = L.lake.z - 60; ty = 26;
+        if (Math.hypot(wm.x - tx, wm.z - tz) < 130) wm.state = 'toFire';
+      } else {
+        let best = live[0], bd = 1e18;
+        for (const f of live) {
+          const d = Math.hypot(f.x - wm.x, f.z - wm.z);
+          if (d < bd) { bd = d; best = f; }
+        }
+        tx = best.x; tz = best.z - 130; ty = 78;
+        wm.dropT -= dt;
+        if (bd < 175 && wm.dropT <= 0) {
+          wm.dropT = 15 + Math.random() * 6;
+          wm.dropStream = 0.8;
+          wm.state = 'toLake';
+          G.wingDrops += 1;
+          G.falling.push({
+            wingman: true, power: 40, tank: 60, amount: 52,
+            x: wm.x, y: wm.y - 4, z: wm.z,
+            vx: Math.sin(wm.heading) * wm.speed * 0.92, vy: -8,
+            vz: Math.cos(wm.heading) * wm.speed * 0.92,
+          });
+          if (G.flashT <= 0) flash('JUNIPER: "DROPPING ON THE LINE"', '#a8dcff');
+        }
+      }
+      const want = Math.atan2(tx - wm.x, tz - wm.z);
+      let dh = want - wm.heading;
+      while (dh > Math.PI) dh -= Math.PI * 2;
+      while (dh < -Math.PI) dh += Math.PI * 2;
+      wm.bank += (Math.max(-0.7, Math.min(0.7, dh * 1.4)) - wm.bank) * Math.min(1, dt * 3);
+      wm.heading += wm.bank * 0.62 * dt;
+      wm.x += Math.sin(wm.heading) * wm.speed * dt;
+      wm.z += Math.cos(wm.heading) * wm.speed * dt;
+      wm.y += (ty - wm.y) * Math.min(1, dt * 0.8);
+    }
+
     // --- fire simulation: regrowth, downwind spot fires, town pressure.
     let townPressure = 0;
     for (const f of G.fires) {
       if (f.hp <= 0) continue;
+      if (f.coated > 0) f.coated -= dt;
       f.hp = Math.min(f.maxHp * 1.18,
-        f.hp + G.mission.spread * dt * (1 + G.mission.windSpeed / 16));
+        f.hp + G.mission.spread * dt * (1 + G.mission.windSpeed / 16)
+          * (f.coated > 0 ? 0.35 : 1));
       const td = Math.hypot(f.x - L.town.x, f.z - L.town.z);
       if (td < 340) townPressure += (1 - td / 340) * (f.hp / f.maxHp);
       // Embers near the plane sell the heat.
@@ -478,7 +584,7 @@ window.EMB = window.EMB || {};
         const wl = Math.hypot(G.windVec.x, G.windVec.z) || 1;
         const nx = src.x + (G.windVec.x / wl) * dist + (Math.random() - 0.5) * 70;
         const nz = src.z + (G.windVec.z / wl) * dist + (Math.random() - 0.5) * 70;
-        if (!EMB.World.inLake(nx, nz)) {
+        if (!EMB.World.inLake(nx, nz) && !nearRetardant(nx, nz, 70)) {
           G.fires.push({
             x: nx, z: nz, y: EMB.World.terrainHeight(nx, nz, G.mission.seed),
             hp: 34, maxHp: G.mission.fireHp, phase: Math.random() * 6.28, smoke: Math.random(),
@@ -499,11 +605,14 @@ window.EMB = window.EMB || {};
   // ---- screenshot scenes (real game state, staged for the cover shots) -------
   function setupShot(n) {
     G.shotMode = n;
-    if (n === 1) { // Dive-drop on the fire line, town behind the flames.
+    if (n === 1) { // Dive-drop on the fire line, town behind, wingman alongside.
       G.planeIdx = 1; setupWorld(2);
       G.screen = 'fly';
-      Object.assign(G.plane, { x: -30, y: 80, z: -6, heading: 0.08, bank: -0.22, pitchVis: -0.55, speed: 94, water: 74, hull: 92 });
-      G.falling.push({ x: 2, y: 50, z: 168, vx: 58, vy: -30, vz: 80, amount: 80 });
+      Object.assign(G.plane, { x: -16, y: 74, z: 66, heading: 0.1, bank: -0.3, pitchVis: -0.55, speed: 94, water: 74, hull: 92 });
+      Object.assign(G.wingman, { x: -128, y: 88, z: 205, heading: 0.16, bank: -0.34, dropStream: 0.8, state: 'toLake' });
+      G.retardant.push({ x1: -215, z1: 402, x2: 190, z2: 428 });
+      G.combo = 3;
+      G.falling.push({ x: 4, y: 52, z: 196, vx: 58, vy: -30, vz: 80, amount: 80 });
       G.dropStream = 0.8; G.score = 2480; G.timer = 222; G.drops = 3; G.hits = 3;
       G.prompt = 'Reticle green — SPACE to drop!';
       spawnParticles('steam', 30, 60, 230, 26, 50, 30);
@@ -512,14 +621,18 @@ window.EMB = window.EMB || {};
       G.planeIdx = 0; setupWorld(0);
       G.screen = 'fly';
       Object.assign(G.plane, { x: -455, y: 15, z: -150, heading: 0.06, bank: 0.12, pitchVis: 0.05, speed: 88, water: 34, hull: 100 });
+      Object.assign(G.wingman, { x: -330, y: 42, z: -40, heading: 0.5, bank: 0.3, state: 'toFire' });
       G.scooping = true; G.score = 640; G.timer = 261;
       G.prompt = 'Tank low — skim the lake low and steady to refill';
       spawnParticles('spray', -455, 8, -168, 40, 30, 34);
     } else if (n === 3) { // Night fire.
       G.planeIdx = 2; setupWorld(4);
       G.screen = 'fly';
-      Object.assign(G.plane, { x: 24, y: 88, z: -46, heading: -0.04, bank: 0.18, pitchVis: -0.4, speed: 90, water: 132, hull: 88 });
-      G.falling.push({ x: 18, y: 56, z: 140, vx: 55, vy: -28, vz: 78, amount: 120 });
+      Object.assign(G.plane, { x: 24, y: 82, z: 30, heading: -0.04, bank: 0.2, pitchVis: -0.4, speed: 90, water: 132, hull: 88 });
+      Object.assign(G.wingman, { x: 150, y: 92, z: 96, heading: -0.2, bank: 0.36, dropStream: 0.8, state: 'toLake' });
+      G.retardant.push({ x1: -190, z1: 330, x2: 210, z2: 318 });
+      G.combo = 4;
+      G.falling.push({ x: 18, y: 56, z: 190, vx: 55, vy: -28, vz: 78, amount: 120 });
       G.dropStream = 0.8; G.score = 3120; G.timer = 187; G.drops = 5; G.hits = 4;
       G.townHp = 81;
       G.prompt = 'Dive on the fire line — drop when the reticle turns green';

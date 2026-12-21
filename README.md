@@ -1,4 +1,4 @@
-# Emberline — Aerial Firefighting: Scoop, Dive, Drop — 10 Missions, 3 Scooper Planes, a Fire That Fights Back
+# Emberline — Aerial Firefighting: Scoop, Dive, Drop, Paint the Line — 10 Missions, 3 Scoopers, an AI Wingman and a Fire That Fights Back
 
 [![make.fun · best-flight-game-20261220-1200](https://make.fun/badge/best-flight-game-20261220-1200.svg)](https://make.fun/bounty/best-flight-game-20261220-1200?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261220-1200)
 [![rank](https://make.fun/badge/best-flight-game-20261220-1200/MrWednes/best-flight-game-2-entry/rank.svg)](https://make.fun/bounty/best-flight-game-20261220-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261220-1200)
@@ -27,16 +27,25 @@ kills a cluster, a half tank dribbled from too high just makes steam.
   **Albatross** water bomber (180) — bigger tanks hit harder and scoop
   faster but turn like the lake is small, because it is. The tank stripe on
   the fuselage shows your water level in the chase view.
+- **An AI wingman and ground crews**: Juniper flies her own scoop-drop
+  circuit on the fire line and calls her drops; five fire trucks hold the
+  highway south of town, beacons flashing, hose arcs up. The minimap tracks
+  all of it — wingman, trucks, retardant strips, pulsing fires.
+- **Retardant firebreaks** (`X`, 30 tank units): paint a red line on the
+  ground. Clusters it coats regrow at a third of the rate, and spot fires
+  cannot ignite across the line — spend tank now to buy the town time later.
 - **A fire that fights back**: clusters regrow, spot fires ignite downwind,
   flames lean with the wind, smoke columns drift, embers rise, and any fire
   that gets near town drains its integrity with an alarm under 45%. Water
   drops bend with the wind too — on Big Wind Day you aim off to compensate.
-- **Readable flight**: chase view over a projected heightfield valley with
-  pine forest, a lit-window town, fuel-depot tanks, a runway and a sparkling
-  lake. The HUD keeps altitude, speed and heading instruments top-left, a
-  compass strip top-centre, a live minimap (lake, town, pulsing fires, your
-  plane) top-right, the water tank bottom-left and fire-left / town / wind
-  bottom-right. A beacon pillar marks your objective — blue for the lake,
+- **Readable flight**: chase view over a projected heightfield valley —
+  patchwork farm fields, a river, the highway, pine forest, rock outcrops,
+  snow-capped ridges, cumulus, birds fleeing the smoke, a lit-window town,
+  fuel-depot tanks, a runway and a sparkling lake, with a ground shadow
+  that sells your altitude. The HUD keeps altitude, speed and heading
+  instruments top-left with combo and wingman status under them, a compass
+  strip top-centre, a live minimap top-right, the water tank bottom-left
+  and fire-left / town / wind bottom-right. A beacon pillar marks your objective — blue for the lake,
   orange for the nearest fire — and the dashed ground reticle predicts
   exactly where a drop released now would land, turning green over flames.
 - **Scoring and grades**: suppression points, combo bonuses for consecutive
@@ -56,6 +65,7 @@ kills a cluster, a half tank dribbled from too high just makes steam.
 | `W`/`S` or `↑`/`↓` | Climb / dive |
 | `A`/`D` or `←`/`→` | Bank and turn |
 | `Space` / `F` | **Drop water** on the fire line |
+| `X` | **Retardant firebreak** (30 tank units) |
 | `Shift` | Boost |
 | Hold mouse | Steer toward the pointer |
 | `P` / `Esc` | Pause (shows help) |
